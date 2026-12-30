@@ -703,16 +703,18 @@
       groups[k].push(m);
     });
     if (state.menuSec && !groups[state.menuSec]) state.menuSec = '';
+    var grouped = {}, totalItems = 0;
+    order.forEach(function (sec) { grouped[sec] = menuGroups(groups[sec]); totalItems += grouped[sec].length; });
     var tabs = '<div class="hm-sec-tabs">' +
-      '<button class="hm-sec' + (state.menuSec === '' ? ' hm-sec-on' : '') + '" data-act="menu-sec" data-sec="">الكل <span class="hm-sec-n">' + state.menu.length + '</span></button>' +
+      '<button class="hm-sec' + (state.menuSec === '' ? ' hm-sec-on' : '') + '" data-act="menu-sec" data-sec="">الكل <span class="hm-sec-n">' + totalItems + '</span></button>' +
       order.map(function (sec) {
         return '<button class="hm-sec' + (state.menuSec === sec ? ' hm-sec-on' : '') + '" data-act="menu-sec" data-sec="' + esc(sec) + '">' +
-          esc(sec) + ' <span class="hm-sec-n">' + groups[sec].length + '</span></button>';
+          esc(sec) + ' <span class="hm-sec-n">' + grouped[sec].length + '</span></button>';
       }).join('') +
       '</div>';
     var shown = state.menuSec ? [state.menuSec] : order;
     var body = shown.map(function (sec) {
-      var rows = menuGroups(groups[sec]).map(function (g) {
+      var rows = grouped[sec].map(function (g) {
         var desc = (g.list[0].m.description || '');
         var sizes = g.list.map(function (x) {
           return '<div class="hm-size-row">' +
@@ -734,7 +736,7 @@
         '</div>';
       }).join('');
       return '<div class="hm-card" style="margin-top:12px"><div class="hm-card-title">' + esc(sec) +
-        ' <span class="hm-sec-count">' + menuGroups(groups[sec]).length + ' صنف</span></div>' +
+        ' <span class="hm-sec-count">' + grouped[sec].length + ' صنف</span></div>' +
         '<div class="hm-grid hm-menu-grid">' + rows + '</div></div>';
     }).join('');
 
