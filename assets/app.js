@@ -390,7 +390,7 @@
       deposit: f.deposit === 'yes',
       deposit_amount: f.deposit === 'yes' && f.amount !== '' ? Number(f.amount) : null,
       note: f.note.trim() || null,
-      taken_by: f.taken_by || null,
+      taken_by: (state.editing && f.taken_by) ? f.taken_by : ((state.me && state.me.name) || null),
       items: (f.items || []).filter(function (i) { return i && i.qty > 0; })
     };
 
@@ -588,9 +588,6 @@
 
   function viewForm() {
     var f = state.form;
-    var staffOpts = state.staff.filter(function (s) { return s.active !== false; }).map(function (s) {
-      return '<option value="' + esc(s.name) + '"' + (f.taken_by === s.name ? ' selected' : '') + '>' + esc(s.name) + '</option>';
-    }).join('');
     var items = f.items || [];
     var menuHtml = '';
     if (state.menu.length) {
@@ -615,7 +612,7 @@
         '<div class="hm-mp-total" id="mp-total">' + itemsTotalHtml(items) + '</div>' +
         '</div>';
     }
-    var staffSelect = '<select class="hm-input" id="f-taken"><option value="">مين حجز؟ (اختياري)</option>' + staffOpts + '</select>';
+    var staffSelect = '<p class="hm-muted hm-small">الحجز بيتسجل باسم: <b>' + esc((state.me && state.me.name) || '—') + '</b></p>';
     var opts = '<option value="">اختار ترابيزة…</option>' + state.tables.map(function (t) {
       return '<option value="' + esc(t.id) + '"' + (f.table_id === t.id ? ' selected' : '') + '>ترابيزة ' + esc(t.name) + '</option>';
     }).join('');
@@ -950,7 +947,6 @@
     on('f-people', 'people');
     on('f-amount', 'amount');
     on('f-note', 'note');
-    on('f-taken', 'taken_by');
 
     var dep = document.getElementById('f-deposit');
     if (dep) dep.addEventListener('change', function () {
