@@ -54,3 +54,6 @@ body.hm-dark .hm-sec{background:#1f1f1f;border-color:rgba(255,255,255,.15)}
 .hm-menu-item .hm-size-row{justify-content:space-between}
 .hm-menu-item .hm-item-actions{margin-top:0;gap:4px}
 .hm-menu-item .hm-item-actions button{padding:4px 8px;font-size:11px}
+.hm-mp-sz .hm-mp-q{height:34px;width:64px;flex:0 0 auto;padding:4px 6px}
+.hm-mp-sz{min-width:88px;justify-content:flex-start}
+.hm-mp-row{padding:8px 0}
