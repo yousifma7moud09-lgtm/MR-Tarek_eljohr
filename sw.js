@@ -1,5 +1,5 @@
 // Service worker: network-first. Keeps the app shell for offline opening; never caches data.
-const CACHE = 'te-res-v3';
+const CACHE = 'te-res-v4';
 const SHELL = ['./', './index.html', './assets/styles.css', './assets/extra.css', './assets/app.js',
   './assets/vendor/supabase.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 

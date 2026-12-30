@@ -6,7 +6,23 @@
   var SUPABASE_KEY = 'sb_publishable_T8wAbIbya4lWB89QqAddrA_WP0X9xhf';
   var LOGIN_EMAIL = 'yousifma7moud09+tarekhall@gmail.com';
 
-  var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  var TOKEN_KEY = 'te-staff-token';
+  var _sb = null;
+  function token() { return localStorage.getItem(TOKEN_KEY) || ''; }
+  function sbClient() {
+    if (!_sb) {
+      _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { headers: { 'x-staff-token': token() } }
+      });
+    }
+    return _sb;
+  }
+  var sb = {
+    from: function (t) { return sbClient().from(t); },
+    rpc: function (fn, args) { return sbClient().rpc(fn, args); },
+    channel: function (n) { return sbClient().channel(n); }
+  };
   var $app = document.getElementById('app');
 
   var STATUS = {
@@ -19,10 +35,15 @@
 
   var state = {
     session: null,
+    me: null,
+    needSetup: false,
+    authForm: { mobile: '', password: '' },
+    setupForm: { name: '', mobile: '', password: '' },
+    pwForm: { old: '', next: '' },
     screen: 'main',
     staff: [],
     staffEdit: null,
-    staffForm: { name: '', phone: '' },
+    staffForm: { name: '', mobile: '', password: '', role: 'employee' },
     menu: [],
     menuEdit: null,
     menuForm: { section: '', name: '', price: '', description: '' },
@@ -139,16 +160,13 @@
     return Promise.all([
       sb.from('hall_tables').select('id,name'),
       sb.from('reservations').select('*').eq('date', state.date).order('time', { ascending: true }),
-      sb.from('hall_staff').select('*').order('name', { ascending: true }),
-      sb.from('menu_items').select('*').order('section', { ascending: true }).order('sort', { ascending: true })
+      isManager() ? sb.from('menu_items').select('*').order('section', { ascending: true }).order('sort', { ascending: true }) : Promise.resolve({ data: [] })
     ]).then(function (res) {
       if (res[0].error) throw res[0].error;
       if (res[1].error) throw res[1].error;
-      if (res[2].error) throw res[2].error;
       state.tables = (res[0].data || []).slice().sort(byName);
       state.bookings = res[1].data || [];
-      state.staff = res[2].data || [];
-      state.menu = (res[3] && res[3].data) || [];
+      state.menu = (res[2] && res[2].data) || [];
       state.error = '';
     }).catch(function (e) {
       state.error = 'مش قادر يجيب البيانات: ' + (e && e.message ? e.message : e);
@@ -181,46 +199,104 @@
   }
 
   /* ---------- auth ---------- */
+  function isManager() { return !!(state.me && state.me.role === 'manager'); }
+
   function start() {
-    sb.auth.getSession().then(function (r) {
-      state.session = r && r.data ? r.data.session : null;
-      if (state.session) {
-        loadAll().then(render).then(function () { startPolling(); subscribeLive(); });
-      } else {
-        render();
+    if (!token()) { checkSetup(); return; }
+    sb.rpc('staff_me').then(function (r) {
+      var d = r.data;
+      if (r.error || !d || !d.ok) {
+        localStorage.removeItem(TOKEN_KEY);
+        _sb = null;
+        checkSetup();
+        return;
       }
+      state.me = d;
+      afterLogin();
+    }).catch(function () { state.error = 'مشكلة في الاتصال'; render(); });
+  }
+
+  function checkSetup() {
+    sb.rpc('staff_count').then(function (r) {
+      state.needSetup = !r.error && Number(r.data) === 0;
+      render();
+    }).catch(function () { render(); });
+  }
+
+  function afterLogin() {
+    if (!isManager() && (state.screen === 'staff' || state.screen === 'menu')) state.screen = 'main';
+    loadAll().then(function () {
+      render();
+      startPolling();
+      subscribeLive();
+      if (isManager()) loadStaff();
     });
   }
 
-  function login(code) {
-    if (!code) { state.error = 'اكتب كود الدخول'; render(); return; }
-    state.busy = true; state.error = '';
-    render();
-    sb.auth.signInWithPassword({ email: LOGIN_EMAIL, password: code }).then(function (r) {
-      state.busy = false;
-      if (r.error) {
-        state.error = 'الكود غلط. جرّب تاني.';
-        render();
-        return;
-      }
-      state.session = r.data.session;
-      return loadAll().then(function () {
-        render();
-        startPolling();
-        subscribeLive();
-      });
-    }).catch(function (e) {
-      state.busy = false;
-      state.error = 'مشكلة في الاتصال: ' + (e && e.message ? e.message : e);
-      render();
+  function loadStaff() {
+    sb.rpc('staff_list').then(function (r) {
+      if (r.data && r.data.ok) { state.staff = r.data.staff || []; render(); }
     });
+  }
+
+  function login() {
+    var f = state.authForm;
+    if (!f.mobile.trim() || !f.password) { state.error = 'اكتب رقم الموبايل والباسورد'; render(); return; }
+    state.busy = true; state.error = ''; render();
+    sb.rpc('staff_login', { p_mobile: f.mobile.trim(), p_password: f.password }).then(function (r) {
+      state.busy = false;
+      var d = r.data;
+      if (r.error || !d || !d.ok) { state.error = 'رقم الموبايل أو الباسورد غلط'; render(); return; }
+      localStorage.setItem(TOKEN_KEY, d.token);
+      _sb = null;
+      state.me = d;
+      state.authForm = { mobile: '', password: '' };
+      afterLogin();
+    }).catch(function () { state.busy = false; state.error = 'مشكلة في الاتصال'; render(); });
+  }
+
+  function setupManager() {
+    var f = state.setupForm;
+    if (!f.name.trim() || !f.mobile.trim() || f.password.length < 6) {
+      state.error = 'اكتب الاسم والموبايل وباسورد ٦ حروف على الأقل';
+      render(); return;
+    }
+    state.busy = true; state.error = ''; render();
+    sb.rpc('staff_bootstrap', { p_name: f.name.trim(), p_mobile: f.mobile.trim(), p_password: f.password }).then(function (r) {
+      state.busy = false;
+      var d = r.data;
+      if (r.error || !d || !d.ok) { state.error = (d && d.error) || 'مش قادر ينشئ الحساب'; render(); return; }
+      localStorage.setItem(TOKEN_KEY, d.token);
+      _sb = null;
+      state.me = d;
+      state.needSetup = false;
+      afterLogin();
+    }).catch(function () { state.busy = false; state.error = 'مشكلة في الاتصال'; render(); });
   }
 
   function logout() {
-    sb.auth.signOut().then(function () {
-      state.session = null;
-      state.tables = [];
-      state.bookings = [];
+    sb.rpc('staff_logout').then(function () {}).catch(function () {});
+    localStorage.removeItem(TOKEN_KEY);
+    _sb = null;
+    state.me = null;
+    state.session = null;
+    state.tables = [];
+    state.bookings = [];
+    state.staff = [];
+    state.menu = [];
+    state.screen = 'main';
+    checkSetup();
+  }
+
+  function changePassword() {
+    var f = state.pwForm;
+    if (!f.old || f.next.length < 6) { state.error = 'اكتب الباسورد القديم والجديد (٦ حروف على الأقل)'; render(); return; }
+    sb.rpc('staff_change_password', { p_old: f.old, p_new: f.next }).then(function (r) {
+      var d = r.data;
+      if (r.error || !d || !d.ok) { state.error = (d && d.error) || 'مش قادر يغير الباسورد'; render(); return; }
+      state.pwForm = { old: '', next: '' };
+      state.flash = 'تم تغيير الباسورد';
+      state.screen = 'main';
       render();
     });
   }
@@ -365,22 +441,35 @@
   /* ---------- render ---------- */
   function render() {
     $app.setAttribute('data-theme', state.theme === 'dark' ? 'dark' : 'light');
-    if (!state.session) { $app.innerHTML = viewLogin(); return; }
+    if (!state.me) { $app.innerHTML = viewAuth(); bindForm(); return; }
     $app.innerHTML = viewApp();
     bindForm();
   }
 
-  function viewLogin() {
-    return '' +
-      '<div class="hm-center"><div class="hm-auth-card">' +
-      '<img class="hm-logo" src="./icon-192.png" alt="ع الفحم" />' +
+  function viewAuth() {
+    var head = '<img class="hm-logo" src="./icon-192.png" alt="ع الفحم" />' +
       '<div class="hm-brand-name" style="text-align:center">ع الفحم</div>' +
-      '<h1>حجز الترابيزات</h1>' +
-      '<p class="hm-muted">اكتب كود الدخول بتاع الصالة</p>' +
-      '<input class="hm-input" id="code" type="password" inputmode="text" placeholder="كود الدخول" autocomplete="current-password" />' +
+      '<h1>حجز الترابيزات</h1>';
+    var err = state.error ? '<p class="hm-error">' + esc(state.error) + '</p>' : '';
+
+    if (state.needSetup) {
+      var s = state.setupForm;
+      return '<div class="hm-center"><div class="hm-auth-card">' + head +
+        '<p class="hm-muted">أول مرة — اعمل حساب المدير (اسم، موبايل، باسورد).</p>' +
+        '<input class="hm-input" id="u-name" placeholder="اسم المدير" value="' + esc(s.name) + '" />' +
+        '<input class="hm-input" id="u-mobile" inputmode="tel" placeholder="رقم الموبايل" value="' + esc(s.mobile) + '" />' +
+        '<input class="hm-input" id="u-pass" type="password" placeholder="باسورد (٦ حروف على الأقل)" />' +
+        '<button class="hm-btn-primary" data-act="setup"' + (state.busy ? ' disabled' : '') + '>' + (state.busy ? '...' : 'إنشاء حساب المدير') + '</button>' +
+        err + '</div></div>';
+    }
+
+    var f = state.authForm;
+    return '<div class="hm-center"><div class="hm-auth-card">' + head +
+      '<p class="hm-muted">دخول بالموبايل والباسورد</p>' +
+      '<input class="hm-input" id="u-mobile" inputmode="tel" placeholder="رقم الموبايل" value="' + esc(f.mobile) + '" />' +
+      '<input class="hm-input" id="u-pass" type="password" placeholder="الباسورد" />' +
       '<button class="hm-btn-primary" data-act="login"' + (state.busy ? ' disabled' : '') + '>' + (state.busy ? '...' : 'دخول') + '</button>' +
-      (state.error ? '<p class="hm-error">' + esc(state.error) + '</p>' : '') +
-      '</div></div>';
+      err + '</div></div>';
   }
 
   function viewApp() {
@@ -400,11 +489,13 @@
           '<div class="hm-muted hm-small">حجز الترابيزات</div></div>' +
         '</div>' +
         '<div class="hm-top-actions">' +
+          '<span class="hm-chip hm-chip-role">' + esc(state.me.name) + ' • ' + (isManager() ? 'مدير' : 'موظف') + '</span>' +
           '<span class="hm-chip hm-chip-role">' + open.length + ' حجز</span>' +
           (state.screen === 'main'
-            ? '<button class="hm-btn-soft" data-act="screen" data-screen="menu">المنيو</button>' +
-              '<button class="hm-btn-soft" data-act="screen" data-screen="staff">موظفين الحجز</button>'
+            ? (isManager() ? '<button class="hm-btn-soft" data-act="screen" data-screen="menu">المنيو</button>' +
+              '<button class="hm-btn-soft" data-act="screen" data-screen="staff">الفريق</button>' : '')
             : '<button class="hm-btn-soft" data-act="screen" data-screen="main">رجوع للحجز</button>') +
+          '<button class="hm-icon-btn" data-act="screen" data-screen="account" title="حسابي">👤</button>' +
           '<button class="hm-icon-btn" data-act="theme" title="الوضع الليلي">' + (state.theme === 'dark' ? '☀️' : '🌙') + '</button>' +
           '<button class="hm-btn-ghost" data-act="logout">خروج</button>' +
         '</div>' +
@@ -429,7 +520,7 @@
       (state.error ? '<p class="hm-error">' + esc(state.error) + '</p>' : '') +
       (state.flash ? '<p class="hm-ok">' + esc(state.flash) + '</p>' : '') +
 
-      (state.screen === 'staff' ? viewStaff() : (state.screen === 'menu' ? viewMenu() : (viewTables() + viewList()))) +
+      (state.screen === 'staff' ? viewStaff() : (state.screen === 'menu' ? viewMenu() : (state.screen === 'account' ? viewAccount() : (viewTables() + viewList())))) +
       '</div>';
   }
 
@@ -600,33 +691,56 @@
   }
 
   function viewStaff() {
+    if (!isManager()) return '<p class="hm-muted hm-small">الصفحة دي للمدير بس.</p>';
     var rows = state.staff.map(function (s) {
+      var isMe = state.me && s.id === state.me.id;
       return '<div class="hm-row">' +
         '<div class="hm-row-main">' +
-          '<span class="hm-item-name">' + esc(s.name) + '</span>' +
-          '<span class="hm-chip ' + (s.active !== false ? 'hm-chip-ok' : 'hm-chip-info') + '">' + (s.active !== false ? 'شغال' : 'موقوف') + '</span>' +
+          '<span class="hm-item-name">' + esc(s.name) + (isMe ? ' (أنت)' : '') + '</span>' +
+          '<span class="hm-chip ' + (s.role === 'manager' ? 'hm-chip-info' : 'hm-chip-role') + '">' + (s.role === 'manager' ? 'مدير' : 'موظف') + '</span>' +
+          '<span class="hm-chip ' + (s.active !== false ? 'hm-chip-ok' : 'hm-chip-bad') + '">' + (s.active !== false ? 'شغال' : 'موقوف') + '</span>' +
         '</div>' +
         '<div class="hm-row-main">' +
-          (s.phone ? '<a class="hm-muted hm-small" href="tel:' + esc(s.phone) + '">📞 ' + esc(s.phone) + '</a>' : '<span class="hm-muted hm-small">بدون رقم</span>') +
+          '<a class="hm-muted hm-small" href="tel:' + esc(s.mobile) + '">📞 ' + esc(s.mobile) + '</a>' +
         '</div>' +
         '<div class="hm-item-actions">' +
           '<button class="hm-btn-soft" data-act="staff-edit" data-id="' + esc(s.id) + '">تعديل</button>' +
-          '<button class="hm-btn-ghost" data-act="staff-toggle" data-id="' + esc(s.id) + '">' + (s.active !== false ? 'إيقاف' : 'تشغيل') + '</button>' +
-          '<button class="hm-btn-ghost" data-act="staff-del" data-id="' + esc(s.id) + '">حذف</button>' +
+          (!isMe ? '<button class="hm-btn-ghost" data-act="staff-toggle" data-id="' + esc(s.id) + '">' + (s.active !== false ? 'إيقاف' : 'تشغيل') + '</button>' +
+            '<button class="hm-btn-ghost" data-act="staff-del" data-id="' + esc(s.id) + '">حذف</button>' : '') +
         '</div>' +
       '</div>';
     }).join('');
 
+    var f = state.staffForm;
     return '<div class="hm-card">' +
-      '<div class="hm-card-title">موظفين الحجز</div>' +
-      '<p class="hm-muted hm-small">اللي بياخدوا الحجوزات على التليفون وعلى الترابيزات.</p>' +
+      '<div class="hm-card-title">الفريق</div>' +
+      '<p class="hm-muted hm-small">المدير بيضيف الموظفين، وكل واحد بيدخل برقمه وباسورده.</p>' +
       '<div class="hm-form">' +
-        '<input class="hm-input" id="s-name" placeholder="اسم الموظف" value="' + esc(state.staffForm.name) + '" />' +
-        '<input class="hm-input" id="s-phone" placeholder="رقم الموبايل (اختياري)" inputmode="tel" value="' + esc(state.staffForm.phone) + '" />' +
-        '<button class="hm-btn-primary hm-btn-inline" data-act="staff-save"' + (state.busy ? ' disabled' : '') + '>' + (state.staffEdit ? 'حفظ التعديل' : 'إضافة موظف') + '</button>' +
+        '<input class="hm-input" id="s-name" placeholder="الاسم" value="' + esc(f.name) + '" />' +
+        '<input class="hm-input" id="s-mobile" inputmode="tel" placeholder="رقم الموبايل" value="' + esc(f.mobile) + '" />' +
+        '<input class="hm-input" id="s-pass" type="password" placeholder="' + (state.staffEdit ? 'باسورد جديد (اختياري)' : 'الباسورد') + '" />' +
+        '<select class="hm-input" id="s-role">' +
+          '<option value="employee"' + (f.role !== 'manager' ? ' selected' : '') + '>موظف</option>' +
+          '<option value="manager"' + (f.role === 'manager' ? ' selected' : '') + '>مدير</option>' +
+        '</select>' +
+        '<button class="hm-btn-primary hm-btn-inline" data-act="staff-save"' + (state.busy ? ' disabled' : '') + '>' + (state.staffEdit ? 'حفظ التعديل' : 'إضافة') + '</button>' +
         (state.staffEdit ? '<button class="hm-btn-ghost" data-act="staff-cancel">إلغاء</button>' : '') +
       '</div>' +
-      (rows || '<p class="hm-muted hm-small" style="margin-top:12px">مفيش موظفين لسه.</p>') +
+      (rows || '<p class="hm-muted hm-small" style="margin-top:12px">مفيش حد غيرك لسه.</p>') +
+      '</div>';
+  }
+
+  function viewAccount() {
+    var f = state.pwForm;
+    return '<div class="hm-card">' +
+      '<div class="hm-card-title">حسابي</div>' +
+      '<p class="hm-muted hm-small">' + esc(state.me.name) + ' — ' + esc(state.me.mobile) + ' — ' + (isManager() ? 'مدير' : 'موظف') + '</p>' +
+      '<div class="hm-form">' +
+        '<input class="hm-input" id="p-old" type="password" placeholder="الباسورد الحالي" />' +
+        '<input class="hm-input" id="p-new" type="password" placeholder="الباسورد الجديد (٦ حروف على الأقل)" />' +
+        '<button class="hm-btn-primary hm-btn-inline" data-act="pw-save">تغيير الباسورد</button>' +
+      '</div>' +
+      '<div class="hm-form"><button class="hm-btn-ghost" data-act="logout">خروج من الحساب</button></div>' +
       '</div>';
   }
 
@@ -696,8 +810,16 @@
     }
     var sName = document.getElementById('s-name');
     if (sName) sName.addEventListener('input', function () { state.staffForm.name = sName.value; });
-    var sPhone = document.getElementById('s-phone');
-    if (sPhone) sPhone.addEventListener('input', function () { state.staffForm.phone = sPhone.value; });
+    var sMobile = document.getElementById('s-mobile');
+    if (sMobile) sMobile.addEventListener('input', function () { state.staffForm.mobile = sMobile.value; });
+    var sPass = document.getElementById('s-pass');
+    if (sPass) sPass.addEventListener('input', function () { state.staffForm.password = sPass.value; });
+    var sRole = document.getElementById('s-role');
+    if (sRole) sRole.addEventListener('change', function () { state.staffForm.role = sRole.value; });
+    var uMobile = document.getElementById('u-mobile');
+    if (uMobile) uMobile.addEventListener('input', function () { state.authForm.mobile = uMobile.value; state.setupForm.mobile = uMobile.value; });
+    var uName = document.getElementById('u-name');
+    if (uName) uName.addEventListener('input', function () { state.setupForm.name = uName.value; });
     var mSec = document.getElementById('m-section');
     if (mSec) mSec.addEventListener('input', function () { state.menuForm.section = mSec.value; });
     var mName = document.getElementById('m-name');
@@ -728,24 +850,24 @@
   /* ---------- booking staff ---------- */
   function saveStaff() {
     var f = state.staffForm;
-    if (!f.name || !f.name.trim()) { state.error = 'اكتب اسم الموظف'; render(); return; }
+    if (!f.name.trim() || !f.mobile.trim()) { state.error = 'الاسم والموبايل مطلوبين'; render(); return; }
+    if (!state.staffEdit && f.password.length < 6) { state.error = 'اكتب باسورد ٦ حروف على الأقل'; render(); return; }
     state.busy = true; state.error = ''; render();
-    var payload = { name: f.name.trim(), phone: f.phone.trim() || null };
-    var req;
-    if (state.staffEdit) {
-      req = sb.from('hall_staff').update(payload).eq('id', state.staffEdit);
-    } else {
-      payload.id = 's-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5);
-      payload.active = true;
-      req = sb.from('hall_staff').insert(payload);
-    }
-    req.then(function (r) {
+    sb.rpc('staff_save', {
+      p_id: state.staffEdit || '',
+      p_name: f.name.trim(),
+      p_mobile: f.mobile.trim(),
+      p_password: f.password || '',
+      p_role: f.role || 'employee'
+    }).then(function (r) {
       state.busy = false;
-      if (r.error) { state.error = 'الحفظ فشل: ' + r.error.message; render(); return; }
-      state.flash = state.staffEdit ? 'تم تعديل الموظف' : 'تم إضافة الموظف';
+      var d = r.data;
+      if (r.error || !d || !d.ok) { state.error = (d && d.error) || 'الحفظ فشل'; render(); return; }
+      state.flash = state.staffEdit ? 'تم تعديل الحساب' : 'تم إضافة الحساب';
       state.staffEdit = null;
-      state.staffForm = { name: '', phone: '' };
-      return loadAll().then(render);
+      state.staffForm = { name: '', mobile: '', password: '', role: 'employee' };
+      loadStaff();
+      render();
     });
   }
 
@@ -753,7 +875,7 @@
     var s = state.staff.filter(function (x) { return x.id === id; })[0];
     if (!s) return;
     state.staffEdit = id;
-    state.staffForm = { name: s.name || '', phone: s.phone || '' };
+    state.staffForm = { name: s.name || '', mobile: s.mobile || '', password: '', role: s.role || 'employee' };
     state.screen = 'staff';
     render();
   }
@@ -761,14 +883,14 @@
   function toggleStaff(id) {
     var s = state.staff.filter(function (x) { return x.id === id; })[0];
     if (!s) return;
-    sb.from('hall_staff').update({ active: s.active === false }).eq('id', id).then(function () { return loadAll().then(render); });
+    sb.rpc('staff_set_active', { p_id: id, p_active: !(s.active !== false) }).then(function () { loadStaff(); });
   }
 
   function deleteStaff(id) {
     var s = state.staff.filter(function (x) { return x.id === id; })[0];
     if (!s) return;
-    if (!window.confirm('تحذف ' + s.name + ' من موظفين الحجز؟')) return;
-    sb.from('hall_staff').delete().eq('id', id).then(function () { return loadAll().then(render); });
+    if (!window.confirm('تحذف حساب ' + s.name + '؟')) return;
+    sb.rpc('staff_delete', { p_id: id }).then(function () { loadStaff(); });
   }
 
   /* ---------- events ---------- */
@@ -779,8 +901,17 @@
     var id = el.getAttribute('data-id');
 
     if (act === 'login') {
-      var code = document.getElementById('code');
-      login(code ? code.value : '');
+      var m = document.getElementById('u-mobile'), p = document.getElementById('u-pass');
+      state.authForm = { mobile: m ? m.value : '', password: p ? p.value : '' };
+      login();
+    } else if (act === 'setup') {
+      var sn = document.getElementById('u-name'), sm = document.getElementById('u-mobile'), sp = document.getElementById('u-pass');
+      state.setupForm = { name: sn ? sn.value : '', mobile: sm ? sm.value : '', password: sp ? sp.value : '' };
+      setupManager();
+    } else if (act === 'pw-save') {
+      var po = document.getElementById('p-old'), pn = document.getElementById('p-new');
+      state.pwForm = { old: po ? po.value : '', next: pn ? pn.value : '' };
+      changePassword();
     } else if (act === 'logout') {
       logout();
     } else if (act === 'theme') {
@@ -850,8 +981,16 @@
   });
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && e.target && e.target.id === 'code') {
-      login(e.target.value);
+    if (e.key === 'Enter' && e.target && e.target.id === 'u-pass') {
+      var m = document.getElementById('u-mobile'), p = document.getElementById('u-pass');
+      if (state.needSetup) {
+        var sn = document.getElementById('u-name');
+        state.setupForm = { name: sn ? sn.value : '', mobile: m ? m.value : '', password: p ? p.value : '' };
+        setupManager();
+      } else {
+        state.authForm = { mobile: m ? m.value : '', password: p ? p.value : '' };
+        login();
+      }
     }
   });
 
