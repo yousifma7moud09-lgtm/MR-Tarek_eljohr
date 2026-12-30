@@ -1,7 +1,7 @@
 {
-  "name": "ع الفحم TE - إدارة الصالة",
+  "name": "ع الفحم TE - حجز الترابيزات",
   "short_name": "ع الفحم TE",
-  "description": "نظام إدارة موظفي الصالة",
+  "description": "حجز ترابيزات الصالة",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./",
@@ -9,7 +9,7 @@
   "id": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#FFF8EC",
+  "background_color": "#F1F5F9",
   "theme_color": "#8F1714",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
