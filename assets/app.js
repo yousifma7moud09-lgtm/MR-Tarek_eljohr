@@ -19,14 +19,17 @@
 
   var state = {
     session: null,
-    tab: 'tables',
+    screen: 'main',
+    staff: [],
+    staffEdit: null,
+    staffForm: { name: '', phone: '' },
     date: todayISO(),
     tables: [],
     bookings: [],
     search: '',
     manage: false,
     editing: null,
-    form: { table_id: '', customer: '', phone: '', date: '', time: '', people: '', deposit: 'no', amount: '', note: '' },
+    form: { table_id: '', customer: '', phone: '', date: '', time: '', people: '', deposit: 'no', amount: '', note: '', taken_by: '' },
     busy: false,
     error: '',
     flash: '',
@@ -87,12 +90,15 @@
   function loadAll() {
     return Promise.all([
       sb.from('hall_tables').select('id,name'),
-      sb.from('reservations').select('*').eq('date', state.date).order('time', { ascending: true })
+      sb.from('reservations').select('*').eq('date', state.date).order('time', { ascending: true }),
+      sb.from('hall_staff').select('*').order('name', { ascending: true })
     ]).then(function (res) {
       if (res[0].error) throw res[0].error;
       if (res[1].error) throw res[1].error;
+      if (res[2].error) throw res[2].error;
       state.tables = (res[0].data || []).slice().sort(byName);
       state.bookings = res[1].data || [];
+      state.staff = res[2].data || [];
       state.error = '';
     }).catch(function (e) {
       state.error = 'مش قادر يجيب البيانات: ' + (e && e.message ? e.message : e);
@@ -197,7 +203,8 @@
       time: f.time,
       deposit: f.deposit === 'yes',
       deposit_amount: f.deposit === 'yes' && f.amount !== '' ? Number(f.amount) : null,
-      note: f.note.trim() || null
+      note: f.note.trim() || null,
+      taken_by: f.taken_by || null
     };
 
     state.busy = true; state.error = ''; render();
@@ -259,16 +266,17 @@
       people: b.people ? String(b.people) : '',
       deposit: b.deposit ? 'yes' : 'no',
       amount: b.deposit_amount != null ? String(b.deposit_amount) : '',
-      note: b.note || ''
+      note: b.note || '',
+      taken_by: b.taken_by || ''
     };
-    state.tab = 'tables';
+    state.screen = 'main';
     state.error = '';
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function resetForm() {
-    state.form = { table_id: '', customer: '', phone: '', date: state.date, time: '', people: '', deposit: 'no', amount: '', note: '' };
+    state.form = { table_id: '', customer: '', phone: '', date: state.date, time: '', people: '', deposit: 'no', amount: '', note: '', taken_by: '' };
   }
 
   function tableName(id) {
@@ -341,6 +349,7 @@
         '</div>' +
         '<div class="hm-top-actions">' +
           '<span class="hm-chip hm-chip-role">' + open.length + ' حجز</span>' +
+          '<button class="hm-btn-soft" data-act="screen" data-screen="' + (state.screen === 'staff' ? 'main' : 'staff') + '">' + (state.screen === 'staff' ? 'رجوع للحجز' : 'موظفين الحجز') + '</button>' +
           '<button class="hm-icon-btn" data-act="theme" title="الوضع الليلي">' + (state.theme === 'dark' ? '☀️' : '🌙') + '</button>' +
           '<button class="hm-btn-ghost" data-act="logout">خروج</button>' +
         '</div>' +
@@ -362,20 +371,19 @@
         '</div>' +
       '</div>' +
 
-      '<div class="hm-tabs">' +
-        '<button class="hm-tab' + (state.tab === 'tables' ? ' hm-tab-active' : '') + '" data-act="tab" data-tab="tables">الترابيزات</button>' +
-        '<button class="hm-tab' + (state.tab === 'list' ? ' hm-tab-active' : '') + '" data-act="tab" data-tab="list">الحجوزات</button>' +
-      '</div>' +
-
       (state.error ? '<p class="hm-error">' + esc(state.error) + '</p>' : '') +
       (state.flash ? '<p class="hm-ok">' + esc(state.flash) + '</p>' : '') +
 
-      (state.tab === 'tables' ? viewTables() : viewList()) +
+      (state.screen === 'staff' ? viewStaff() : (viewTables() + viewList())) +
       '</div>';
   }
 
   function viewForm() {
     var f = state.form;
+    var staffOpts = state.staff.filter(function (s) { return s.active !== false; }).map(function (s) {
+      return '<option value="' + esc(s.name) + '"' + (f.taken_by === s.name ? ' selected' : '') + '>' + esc(s.name) + '</option>';
+    }).join('');
+    var staffSelect = '<select class="hm-input" id="f-taken"><option value="">مين حجز؟ (اختياري)</option>' + staffOpts + '</select>';
     var opts = '<option value="">اختار ترابيزة…</option>' + state.tables.map(function (t) {
       return '<option value="' + esc(t.id) + '"' + (f.table_id === t.id ? ' selected' : '') + '>ترابيزة ' + esc(t.name) + '</option>';
     }).join('');
@@ -396,6 +404,7 @@
           '</select>' +
           '<input type="number" class="hm-input" id="f-amount" min="0" inputmode="numeric" placeholder="مبلغ العربون (اختياري)" value="' + esc(f.amount) + '"' + (f.deposit === 'yes' ? '' : ' style="display:none"') + ' />' +
           '<input class="hm-input" id="f-note" placeholder="ملاحظات (اختياري)" value="' + esc(f.note) + '" />' +
+          staffSelect +
           '<button class="hm-btn-primary hm-btn-inline" data-act="save"' + (state.busy ? ' disabled' : '') + '>' + (state.editing ? 'حفظ التعديل' : 'احجز') + '</button>' +
           (state.editing ? '<button class="hm-btn-ghost" data-act="cancel-edit">إلغاء التعديل</button>' : '') +
         '</div>' +
@@ -415,6 +424,7 @@
               ' — الساعة ' + esc(fmtTime(b.time)) +
               (b.deposit ? ' — عربون مدفوع' + (b.deposit_amount ? ' (' + esc(b.deposit_amount) + ' ج)' : '') : ' — بدون عربون') +
             '</p>' +
+            (b.taken_by ? '<p class="hm-muted hm-small">👤 حجز: ' + esc(b.taken_by) + '</p>' : '') +
             (b.phone ? '<p class="hm-muted hm-small">📞 <a href="tel:' + esc(b.phone) + '">' + esc(b.phone) + '</a></p>' : '') +
             (b.note ? '<p class="hm-muted hm-small">📝 ' + esc(b.note) + '</p>' : '') +
             (s.extra > 0 ? '<p class="hm-muted hm-small">+ ' + s.extra + ' حجز كمان على نفس الترابيزة</p>' : '') +
@@ -449,6 +459,37 @@
       '</div>';
   }
 
+  function viewStaff() {
+    var rows = state.staff.map(function (s) {
+      return '<div class="hm-row">' +
+        '<div class="hm-row-main">' +
+          '<span class="hm-item-name">' + esc(s.name) + '</span>' +
+          '<span class="hm-chip ' + (s.active !== false ? 'hm-chip-ok' : 'hm-chip-info') + '">' + (s.active !== false ? 'شغال' : 'موقوف') + '</span>' +
+        '</div>' +
+        '<div class="hm-row-main">' +
+          (s.phone ? '<a class="hm-muted hm-small" href="tel:' + esc(s.phone) + '">📞 ' + esc(s.phone) + '</a>' : '<span class="hm-muted hm-small">بدون رقم</span>') +
+        '</div>' +
+        '<div class="hm-item-actions">' +
+          '<button class="hm-btn-soft" data-act="staff-edit" data-id="' + esc(s.id) + '">تعديل</button>' +
+          '<button class="hm-btn-ghost" data-act="staff-toggle" data-id="' + esc(s.id) + '">' + (s.active !== false ? 'إيقاف' : 'تشغيل') + '</button>' +
+          '<button class="hm-btn-ghost" data-act="staff-del" data-id="' + esc(s.id) + '">حذف</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    return '<div class="hm-card">' +
+      '<div class="hm-card-title">موظفين الحجز</div>' +
+      '<p class="hm-muted hm-small">اللي بياخدوا الحجوزات على التليفون وعلى الترابيزات.</p>' +
+      '<div class="hm-form">' +
+        '<input class="hm-input" id="s-name" placeholder="اسم الموظف" value="' + esc(state.staffForm.name) + '" />' +
+        '<input class="hm-input" id="s-phone" placeholder="رقم الموبايل (اختياري)" inputmode="tel" value="' + esc(state.staffForm.phone) + '" />' +
+        '<button class="hm-btn-primary hm-btn-inline" data-act="staff-save"' + (state.busy ? ' disabled' : '') + '>' + (state.staffEdit ? 'حفظ التعديل' : 'إضافة موظف') + '</button>' +
+        (state.staffEdit ? '<button class="hm-btn-ghost" data-act="staff-cancel">إلغاء</button>' : '') +
+      '</div>' +
+      (rows || '<p class="hm-muted hm-small" style="margin-top:12px">مفيش موظفين لسه.</p>') +
+      '</div>';
+  }
+
   function viewList() {
     var q = state.search.trim();
     var list = state.bookings.slice().sort(function (a, b) { return minutesOf(a.time) - minutesOf(b.time); });
@@ -470,6 +511,7 @@
           '<span>' + esc(b.customer || 'عميل') + (b.people ? ' — ' + esc(b.people) + ' فرد' : '') + '</span>' +
           (b.phone ? '<a class="hm-muted hm-small" href="tel:' + esc(b.phone) + '">📞 ' + esc(b.phone) + '</a>' : '') +
           '<span class="hm-muted hm-small">' + (b.deposit ? 'عربون مدفوع' + (b.deposit_amount ? ' (' + esc(b.deposit_amount) + ' ج)' : '') : 'بدون عربون') + '</span>' +
+          (b.taken_by ? '<span class="hm-muted hm-small">👤 ' + esc(b.taken_by) + '</span>' : '') +
         '</div>' +
         '<div class="hm-item-actions">' +
           (b.status === 'booked' ? '<button class="hm-btn-soft" data-act="status" data-id="' + esc(b.id) + '" data-status="seated">وصل</button>' : '') +
@@ -512,6 +554,11 @@
       el.addEventListener('input', function () { f[key] = transform ? transform(el.value) : el.value; });
       el.addEventListener('change', function () { f[key] = transform ? transform(el.value) : el.value; });
     }
+    var sName = document.getElementById('s-name');
+    if (sName) sName.addEventListener('input', function () { state.staffForm.name = sName.value; });
+    var sPhone = document.getElementById('s-phone');
+    if (sPhone) sPhone.addEventListener('input', function () { state.staffForm.phone = sPhone.value; });
+
     on('f-table', 'table_id');
     on('f-customer', 'customer');
     on('f-phone', 'phone');
@@ -520,6 +567,7 @@
     on('f-people', 'people');
     on('f-amount', 'amount');
     on('f-note', 'note');
+    on('f-taken', 'taken_by');
 
     var dep = document.getElementById('f-deposit');
     if (dep) dep.addEventListener('change', function () {
@@ -527,6 +575,52 @@
       var amt = document.getElementById('f-amount');
       if (amt) amt.style.display = dep.value === 'yes' ? '' : 'none';
     });
+  }
+
+  /* ---------- booking staff ---------- */
+  function saveStaff() {
+    var f = state.staffForm;
+    if (!f.name || !f.name.trim()) { state.error = 'اكتب اسم الموظف'; render(); return; }
+    state.busy = true; state.error = ''; render();
+    var payload = { name: f.name.trim(), phone: f.phone.trim() || null };
+    var req;
+    if (state.staffEdit) {
+      req = sb.from('hall_staff').update(payload).eq('id', state.staffEdit);
+    } else {
+      payload.id = 's-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5);
+      payload.active = true;
+      req = sb.from('hall_staff').insert(payload);
+    }
+    req.then(function (r) {
+      state.busy = false;
+      if (r.error) { state.error = 'الحفظ فشل: ' + r.error.message; render(); return; }
+      state.flash = state.staffEdit ? 'تم تعديل الموظف' : 'تم إضافة الموظف';
+      state.staffEdit = null;
+      state.staffForm = { name: '', phone: '' };
+      return loadAll().then(render);
+    });
+  }
+
+  function editStaff(id) {
+    var s = state.staff.filter(function (x) { return x.id === id; })[0];
+    if (!s) return;
+    state.staffEdit = id;
+    state.staffForm = { name: s.name || '', phone: s.phone || '' };
+    state.screen = 'staff';
+    render();
+  }
+
+  function toggleStaff(id) {
+    var s = state.staff.filter(function (x) { return x.id === id; })[0];
+    if (!s) return;
+    sb.from('hall_staff').update({ active: s.active === false }).eq('id', id).then(function () { return loadAll().then(render); });
+  }
+
+  function deleteStaff(id) {
+    var s = state.staff.filter(function (x) { return x.id === id; })[0];
+    if (!s) return;
+    if (!window.confirm('تحذف ' + s.name + ' من موظفين الحجز؟')) return;
+    sb.from('hall_staff').delete().eq('id', id).then(function () { return loadAll().then(render); });
   }
 
   /* ---------- events ---------- */
@@ -545,9 +639,21 @@
       state.theme = state.theme === 'dark' ? 'light' : 'dark';
       localStorage.setItem('te-theme', state.theme);
       render();
-    } else if (act === 'tab') {
-      state.tab = el.getAttribute('data-tab');
+    } else if (act === 'screen') {
+      state.screen = el.getAttribute('data-screen') || 'main';
       state.error = ''; state.flash = '';
+      render();
+    } else if (act === 'staff-save') {
+      saveStaff();
+    } else if (act === 'staff-edit') {
+      editStaff(id);
+    } else if (act === 'staff-toggle') {
+      toggleStaff(id);
+    } else if (act === 'staff-del') {
+      deleteStaff(id);
+    } else if (act === 'staff-cancel') {
+      state.staffEdit = null;
+      state.staffForm = { name: '', phone: '' };
       render();
     } else if (act === 'today') {
       state.date = todayISO();
