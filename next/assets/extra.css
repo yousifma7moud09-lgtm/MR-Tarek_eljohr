@@ -5,6 +5,10 @@
 .hm-tabs { margin-top: 4px; }
 .hm-date-badge { font-weight: 900; font-size: 13px; background: var(--soft); border: 1px solid var(--border); border-radius: 10px; padding: 4px 10px; white-space: nowrap; }
 .hm-row .hm-row-main { gap: 8px; }
-.hm-dash .hm-card + .hm-card { margin-top: 0; }
 #booking-card { scroll-margin-top: 12px; }
 .hm-searchbox { margin-top: 8px; margin-bottom: 8px; }
+
+/* date/time fields behave like the other inputs inside the booking form */
+.hm-form .hm-flabel { flex: 1 1 150px; margin: 0; }
+.hm-form .hm-flabel .hm-input { width: 100%; }
+.hm-form select.hm-input, .hm-form input.hm-input { min-width: 0; }
