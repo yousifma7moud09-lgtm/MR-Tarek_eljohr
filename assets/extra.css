@@ -33,3 +33,15 @@
 .hm-sec-on .hm-sec-n{background:rgba(255,255,255,.25)}
 .hm-sec-count{font-size:12px;font-weight:400;color:#888;margin-inline-start:6px}
 body.hm-dark .hm-sec{background:#1f1f1f;border-color:rgba(255,255,255,.15)}
+
+/* one item, many sizes */
+.hm-sizes{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.hm-size-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hm-size-tag{font-size:12px;background:rgba(0,0,0,.06);border-radius:8px;padding:3px 8px;min-width:64px;text-align:center}
+.hm-size-none{opacity:.6}
+.hm-mp-row{flex-wrap:wrap}
+.hm-mp-sizes{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.hm-mp-sz{display:flex;flex-direction:column;gap:2px;align-items:center;font-size:11px}
+.hm-mp-szlab{font-weight:700;font-size:11px;opacity:.75;white-space:nowrap}
+.hm-mp-price{font-size:10px;opacity:.6;white-space:nowrap}
+.hm-mp-q{width:64px;text-align:center;padding:8px 4px}

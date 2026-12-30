@@ -87,6 +87,29 @@
   }
   function minutesOf(t) { if (!t) return 0; var p = String(t).split(':'); return parseInt(p[0], 10) * 60 + parseInt(p[1] || '0', 10); }
   function num(v) { var n = parseInt(v, 10); return isFinite(n) ? n : 0; }
+  function menuParts(m) {
+    var name = String((m && m.name) || '');
+    var size = '';
+    var i = name.indexOf(' — ');
+    if (i > 0) { size = name.slice(i + 3).trim(); name = name.slice(0, i).trim(); }
+    else {
+      var mm = name.match(/^(.*) \(([^()]+)\)$/);
+      if (mm) { name = mm[1].trim(); size = mm[2].trim(); }
+    }
+    return { base: name, size: size };
+  }
+
+  function menuGroups(list) {
+    var out = [], byBase = {};
+    (list || []).forEach(function (m) {
+      var p = menuParts(m);
+      var k = p.base;
+      if (!byBase[k]) { byBase[k] = { base: p.base, list: [] }; out.push(byBase[k]); }
+      byBase[k].list.push({ m: m, size: p.size });
+    });
+    return out;
+  }
+
   function itemsLine(b) {
     var it = (b && b.items ? b.items : []).filter(function (i) { return i && i.qty; });
     if (!it.length) return '';
@@ -571,14 +594,19 @@
     var items = f.items || [];
     var menuHtml = '';
     if (state.menu.length) {
-      var mpRows = state.menu.map(function (m) {
-        var cur = 0;
-        items.forEach(function (i) { if (i.id === m.id) cur = i.qty; });
+      var mpRows = menuGroups(state.menu).map(function (g) {
+        var boxes = g.list.map(function (x) {
+          var cur = 0;
+          items.forEach(function (i) { if (i.id === x.m.id) cur = i.qty; });
+          return '<label class="hm-mp-sz">' +
+            '<span class="hm-mp-szlab">' + (x.size ? esc(x.size) : 'الكمية') + '</span>' +
+            '<input type="number" min="0" inputmode="numeric" class="hm-input hm-mp-q" data-menu="' + esc(x.m.id) + '" value="' + (cur || '') + '" placeholder="0" />' +
+            '<span class="hm-mp-price">' + (x.m.price != null ? esc(x.m.price) + ' ج' : 'السعر لسه') + '</span>' +
+            '</label>';
+        }).join('');
         return '<div class="hm-mp-row">' +
-          '<span class="hm-mp-name">' + esc(m.name) +
-            (m.price != null ? ' <span class="hm-muted hm-small">' + esc(m.price) + ' ج</span>' : ' <span class="hm-chip hm-chip-warn">السعر لسه</span>') +
-          '</span>' +
-          '<input type="number" min="0" inputmode="numeric" class="hm-input hm-mp-q" data-menu="' + esc(m.id) + '" value="' + (cur || '') + '" placeholder="0" />' +
+          '<span class="hm-mp-name">' + esc(g.base) + '</span>' +
+          '<div class="hm-mp-sizes">' + boxes + '</div>' +
           '</div>';
       }).join('');
       menuHtml = '<div class="hm-mp">' +
@@ -684,17 +712,25 @@
       '</div>';
     var shown = state.menuSec ? [state.menuSec] : order;
     var body = shown.map(function (sec) {
-      var rows = groups[sec].map(function (m) {
+      var rows = menuGroups(groups[sec]).map(function (g) {
+        var desc = (g.list[0].m.description || '');
+        var sizes = g.list.map(function (x) {
+          return '<div class="hm-size-row">' +
+            (x.size ? '<span class="hm-size-tag">' + esc(x.size) + '</span>' : '<span class="hm-size-tag hm-size-none">سعر واحد</span>') +
+            (x.m.price != null ? '<span class="hm-chip hm-chip-ok">' + esc(x.m.price) + ' ج</span>' : '<span class="hm-chip hm-chip-warn">السعر لسه</span>') +
+            '<span class="hm-item-actions">' +
+              '<button class="hm-btn-soft" data-act="menu-edit" data-id="' + esc(x.m.id) + '">تعديل</button>' +
+              '<button class="hm-btn-ghost" data-act="menu-del" data-id="' + esc(x.m.id) + '">حذف</button>' +
+            '</span>' +
+          '</div>';
+        }).join('');
         return '<div class="hm-row">' +
           '<div class="hm-row-main">' +
-            '<span class="hm-item-name">' + esc(m.name) + '</span>' +
-            (m.price != null ? '<span class="hm-chip hm-chip-ok">' + esc(m.price) + ' ج</span>' : '<span class="hm-chip hm-chip-warn">السعر لسه</span>') +
+            '<span class="hm-item-name">' + esc(g.base) + '</span>' +
+            (g.list.length > 1 ? '<span class="hm-chip">' + g.list.length + ' مقاسات</span>' : '') +
           '</div>' +
-          (m.description ? '<div class="hm-row-main"><span class="hm-muted hm-small">' + esc(m.description) + '</span></div>' : '') +
-          '<div class="hm-item-actions">' +
-            '<button class="hm-btn-soft" data-act="menu-edit" data-id="' + esc(m.id) + '">تعديل</button>' +
-            '<button class="hm-btn-ghost" data-act="menu-del" data-id="' + esc(m.id) + '">حذف</button>' +
-          '</div>' +
+          (desc ? '<div class="hm-row-main"><span class="hm-muted hm-small">' + esc(desc) + '</span></div>' : '') +
+          '<div class="hm-sizes">' + sizes + '</div>' +
         '</div>';
       }).join('');
       return '<div class="hm-card" style="margin-top:12px"><div class="hm-card-title">' + esc(sec) +
