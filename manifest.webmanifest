@@ -1,6 +1,6 @@
 {
-  "name": "ع الفحم TE - حجز الترابيزات",
-  "short_name": "ع الفحم TE",
+  "name": "ع الفحم - حجز الترابيزات",
+  "short_name": "ع الفحم",
   "description": "حجز ترابيزات الصالة",
   "lang": "ar",
   "dir": "rtl",
@@ -12,9 +12,29 @@
   "background_color": "#F1F5F9",
   "theme_color": "#8F1714",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

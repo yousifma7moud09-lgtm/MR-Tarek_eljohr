@@ -1,4 +1,4 @@
-/* ع الفحم TE — حجز الترابيزات (reservations only) */
+/* ع الفحم — حجز الترابيزات (reservations only) */
 (function () {
   'use strict';
 
@@ -321,8 +321,8 @@
   function viewLogin() {
     return '' +
       '<div class="hm-center"><div class="hm-auth-card">' +
-      '<img class="hm-logo" src="./icon-192.png" alt="ع الفحم TE" />' +
-      '<div class="hm-brand-name" style="text-align:center">ع الفحم TE</div>' +
+      '<img class="hm-logo" src="./icon-192.png" alt="ع الفحم" />' +
+      '<div class="hm-brand-name" style="text-align:center">ع الفحم</div>' +
       '<h1>حجز الترابيزات</h1>' +
       '<p class="hm-muted">اكتب كود الدخول بتاع الصالة</p>' +
       '<input class="hm-input" id="code" type="password" inputmode="text" placeholder="كود الدخول" autocomplete="current-password" />' +
@@ -343,8 +343,8 @@
       '<div class="hm-dash">' +
       '<div class="hm-card hm-top">' +
         '<div class="hm-brand">' +
-          '<img class="hm-logo-sm" src="./icon-192.png" alt="ع الفحم TE" />' +
-          '<div><div class="hm-brand-name">ع الفحم TE</div>' +
+          '<img class="hm-logo-sm" src="./icon-192.png" alt="ع الفحم" />' +
+          '<div><div class="hm-brand-name">ع الفحم</div>' +
           '<div class="hm-muted hm-small">حجز الترابيزات</div></div>' +
         '</div>' +
         '<div class="hm-top-actions">' +
