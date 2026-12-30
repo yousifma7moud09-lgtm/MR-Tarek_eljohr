@@ -24,3 +24,12 @@
 .hm-mp{grid-column:1/-1;width:100%}
 .hm-mp-name{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 @media(max-width:640px){.hm-mp{max-height:none}}
+
+/* menu section tabs */
+.hm-sec-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+.hm-sec{border:1px solid rgba(0,0,0,.12);background:#fff;border-radius:999px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer;color:inherit;display:inline-flex;align-items:center;gap:6px}
+.hm-sec-on{background:#8b1a1a;border-color:#8b1a1a;color:#fff}
+.hm-sec-n{background:rgba(0,0,0,.08);border-radius:999px;padding:1px 7px;font-size:11px;min-width:18px;text-align:center}
+.hm-sec-on .hm-sec-n{background:rgba(255,255,255,.25)}
+.hm-sec-count{font-size:12px;font-weight:400;color:#888;margin-inline-start:6px}
+body.hm-dark .hm-sec{background:#1f1f1f;border-color:rgba(255,255,255,.15)}

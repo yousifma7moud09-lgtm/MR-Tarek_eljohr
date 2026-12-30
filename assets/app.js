@@ -46,6 +46,7 @@
     staffForm: { name: '', mobile: '', password: '', role: 'employee' },
     menu: [],
     menuEdit: null,
+    menuSec: '',
     menuForm: { section: '', name: '', price: '', description: '' },
     date: todayISO(),
     tables: [],
@@ -667,11 +668,22 @@
 
   function viewMenu() {
     var groups = {};
+    var order = [];
     state.menu.forEach(function (m) {
       var k = m.section || 'من غير قسم';
-      (groups[k] = groups[k] || []).push(m);
+      if (!groups[k]) { groups[k] = []; order.push(k); }
+      groups[k].push(m);
     });
-    var body = Object.keys(groups).map(function (sec) {
+    if (state.menuSec && !groups[state.menuSec]) state.menuSec = '';
+    var tabs = '<div class="hm-sec-tabs">' +
+      '<button class="hm-sec' + (state.menuSec === '' ? ' hm-sec-on' : '') + '" data-act="menu-sec" data-sec="">الكل <span class="hm-sec-n">' + state.menu.length + '</span></button>' +
+      order.map(function (sec) {
+        return '<button class="hm-sec' + (state.menuSec === sec ? ' hm-sec-on' : '') + '" data-act="menu-sec" data-sec="' + esc(sec) + '">' +
+          esc(sec) + ' <span class="hm-sec-n">' + groups[sec].length + '</span></button>';
+      }).join('') +
+      '</div>';
+    var shown = state.menuSec ? [state.menuSec] : order;
+    var body = shown.map(function (sec) {
       var rows = groups[sec].map(function (m) {
         return '<div class="hm-row">' +
           '<div class="hm-row-main">' +
@@ -685,7 +697,8 @@
           '</div>' +
         '</div>';
       }).join('');
-      return '<div class="hm-card" style="margin-top:12px"><div class="hm-card-title">' + esc(sec) + '</div>' + rows + '</div>';
+      return '<div class="hm-card" style="margin-top:12px"><div class="hm-card-title">' + esc(sec) +
+        ' <span class="hm-sec-count">' + groups[sec].length + ' صنف</span></div>' + rows + '</div>';
     }).join('');
 
     var f = state.menuForm;
@@ -693,6 +706,7 @@
 
     return '<div class="hm-card">' +
       '<div class="hm-card-title">منيو ع الفحم</div>' +
+      tabs +
       (missing ? '<p class="hm-muted hm-small">في ' + missing + ' صنف من غير سعر — اضغط «تعديل» جنب الصنف وتكتب السعر.</p>' : '') +
       '<div class="hm-form">' +
         '<input class="hm-input" id="m-section" placeholder="القسم (مشويات / مقبلات …)" value="' + esc(f.section) + '" />' +
@@ -998,6 +1012,11 @@
       render();
     } else if (act === 'staff-save') {
       saveStaff();
+    } else if (act === 'menu-sec') {
+      state.menuSec = el.getAttribute('data-sec') || '';
+      render();
+      var tb = document.querySelector('.hm-sec-tabs');
+      if (tb) tb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } else if (act === 'menu-save') {
       saveMenu();
     } else if (act === 'menu-edit') {
