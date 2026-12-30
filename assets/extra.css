@@ -21,3 +21,6 @@
 .hm-mp-name{flex:1;font-size:13px;line-height:1.35}
 .hm-mp-q{width:64px;flex:0 0 64px;text-align:center;padding:8px 6px}
 .hm-mp-total{margin-top:10px;padding-top:8px;border-top:1px dashed rgba(0,0,0,.15);font-weight:700;font-size:13px}
+.hm-mp{grid-column:1/-1;width:100%}
+.hm-mp-name{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+@media(max-width:640px){.hm-mp{max-height:none}}
