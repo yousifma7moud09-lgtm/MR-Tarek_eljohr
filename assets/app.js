@@ -86,6 +86,26 @@
   }
   function minutesOf(t) { if (!t) return 0; var p = String(t).split(':'); return parseInt(p[0], 10) * 60 + parseInt(p[1] || '0', 10); }
   function num(v) { var n = parseInt(v, 10); return isFinite(n) ? n : 0; }
+  function itemsLine(b) {
+    var it = (b && b.items ? b.items : []).filter(function (i) { return i && i.qty; });
+    if (!it.length) return '';
+    var sum = 0, hasPrice = true;
+    it.forEach(function (i) { if (i.price == null) hasPrice = false; else sum += Number(i.price) * i.qty; });
+    return '<p class="hm-muted hm-small">🧾 ' + it.map(function (i) { return esc(i.name) + ' ×' + i.qty; }).join(' · ') +
+      ' — ' + (hasPrice ? sum + ' ج' : sum + ' ج + أصناف من غير سعر') + '</p>';
+  }
+
+  function itemsTotalHtml(items) {
+    var sum = 0, hasPrice = true, count = 0;
+    (items || []).forEach(function (i) {
+      if (!i.qty) return;
+      count += i.qty;
+      if (i.price == null) hasPrice = false; else sum += Number(i.price) * i.qty;
+    });
+    if (!count) return 'مفيش أصناف مختارة';
+    return 'إجمالي الأصناف: ' + sum + ' ج' + (hasPrice ? '' : ' (فيه أصناف من غير سعر)');
+  }
+
   function byName(a, b) {
     var na = parseInt(a.name, 10), nb = parseInt(b.name, 10);
     if (isFinite(na) && isFinite(nb) && na !== nb) return na - nb;
@@ -226,11 +246,27 @@
   function afterLogin() {
     if (!isManager() && (state.screen === 'staff' || state.screen === 'menu')) state.screen = 'main';
     loadAll().then(function () {
+      seedMenuIfEmpty();
       render();
       startPolling();
       subscribeLive();
       if (isManager()) loadStaff();
     });
+  }
+
+  function seedMenuIfEmpty() {
+    if (!isManager() || state.menu.length) return;
+    if (localStorage.getItem('te-menu-seeded') === '1') return;
+    if (!window.TE_SEED_MENU || !window.TE_SEED_MENU.length) return;
+    localStorage.setItem('te-menu-seeded', '1');
+    var rows = window.TE_SEED_MENU.map(function (m, k) {
+      return {
+        id: 'm-' + String(k + 1).padStart(3, '0'),
+        section: m.section, name: m.name, description: m.description || null,
+        price: m.price, sort: k + 1, active: true
+      };
+    });
+    sb.from('menu_items').insert(rows).then(function () { return loadAll(); }).then(render);
   }
 
   function loadStaff() {
@@ -330,7 +366,8 @@
       deposit: f.deposit === 'yes',
       deposit_amount: f.deposit === 'yes' && f.amount !== '' ? Number(f.amount) : null,
       note: f.note.trim() || null,
-      taken_by: f.taken_by || null
+      taken_by: f.taken_by || null,
+      items: (f.items || []).filter(function (i) { return i && i.qty > 0; })
     };
 
     state.busy = true; state.error = ''; render();
@@ -395,7 +432,8 @@
       deposit: b.deposit ? 'yes' : 'no',
       amount: b.deposit_amount != null ? String(b.deposit_amount) : '',
       note: b.note || '',
-      taken_by: b.taken_by || ''
+      taken_by: b.taken_by || '',
+      items: (b.items || []).filter(function (i) { return i && i.qty; })
     };
     state.screen = 'main';
     state.error = '';
@@ -404,7 +442,7 @@
   }
 
   function resetForm() {
-    state.form = { table_id: '', customer: '', phone: '', date: state.date, time: '', people: '', deposit: 'no', amount: '', note: '', taken_by: '' };
+    state.form = { table_id: '', customer: '', phone: '', date: state.date, time: '', people: '', deposit: 'no', amount: '', note: '', taken_by: '', items: [] };
   }
 
   function tableName(id) {
@@ -529,6 +567,25 @@
     var staffOpts = state.staff.filter(function (s) { return s.active !== false; }).map(function (s) {
       return '<option value="' + esc(s.name) + '"' + (f.taken_by === s.name ? ' selected' : '') + '>' + esc(s.name) + '</option>';
     }).join('');
+    var items = f.items || [];
+    var menuHtml = '';
+    if (state.menu.length) {
+      var mpRows = state.menu.map(function (m) {
+        var cur = 0;
+        items.forEach(function (i) { if (i.id === m.id) cur = i.qty; });
+        return '<div class="hm-mp-row">' +
+          '<span class="hm-mp-name">' + esc(m.name) +
+            (m.price != null ? ' <span class="hm-muted hm-small">' + esc(m.price) + ' ج</span>' : ' <span class="hm-chip hm-chip-warn">السعر لسه</span>') +
+          '</span>' +
+          '<input type="number" min="0" inputmode="numeric" class="hm-input hm-mp-q" data-menu="' + esc(m.id) + '" value="' + (cur || '') + '" placeholder="0" />' +
+          '</div>';
+      }).join('');
+      menuHtml = '<div class="hm-mp">' +
+        '<div class="hm-mp-head">أصناف من المنيو <span class="hm-muted hm-small">(اكتب الكمية)</span></div>' +
+        mpRows +
+        '<div class="hm-mp-total" id="mp-total">' + itemsTotalHtml(items) + '</div>' +
+        '</div>';
+    }
     var staffSelect = '<select class="hm-input" id="f-taken"><option value="">مين حجز؟ (اختياري)</option>' + staffOpts + '</select>';
     var opts = '<option value="">اختار ترابيزة…</option>' + state.tables.map(function (t) {
       return '<option value="' + esc(t.id) + '"' + (f.table_id === t.id ? ' selected' : '') + '>ترابيزة ' + esc(t.name) + '</option>';
@@ -550,6 +607,7 @@
           '</select>' +
           '<input type="number" class="hm-input" id="f-amount" min="0" inputmode="numeric" placeholder="مبلغ العربون (اختياري)" value="' + esc(f.amount) + '"' + (f.deposit === 'yes' ? '' : ' style="display:none"') + ' />' +
           '<input class="hm-input" id="f-note" placeholder="ملاحظات (اختياري)" value="' + esc(f.note) + '" />' +
+          menuHtml +
           staffSelect +
           '<button class="hm-btn-primary hm-btn-inline" data-act="save"' + (state.busy ? ' disabled' : '') + '>' + (state.editing ? 'حفظ التعديل' : 'احجز') + '</button>' +
           (state.editing ? '<button class="hm-btn-ghost" data-act="cancel-edit">إلغاء التعديل</button>' : '') +
@@ -574,6 +632,7 @@
             timerHtml(b) +
             (b.phone ? '<p class="hm-muted hm-small">📞 <a href="tel:' + esc(b.phone) + '">' + esc(b.phone) + '</a></p>' : '') +
             (b.note ? '<p class="hm-muted hm-small">📝 ' + esc(b.note) + '</p>' : '') +
+            itemsLine(b) +
             (s.extra > 0 ? '<p class="hm-muted hm-small">+ ' + s.extra + ' حجز كمان على نفس الترابيزة</p>' : '') +
             '</div>';
         }
@@ -766,6 +825,7 @@
           (b.phone ? '<a class="hm-muted hm-small" href="tel:' + esc(b.phone) + '">📞 ' + esc(b.phone) + '</a>' : '') +
           '<span class="hm-muted hm-small">' + (b.deposit ? 'عربون مدفوع' + (b.deposit_amount ? ' (' + esc(b.deposit_amount) + ' ج)' : '') : 'بدون عربون') + '</span>' +
           (b.taken_by ? '<span class="hm-muted hm-small">👤 ' + esc(b.taken_by) + '</span>' : '') +
+          itemsLine(b) +
         '</div>' +
         '<div class="hm-item-actions">' +
           (b.status === 'booked' ? '<button class="hm-btn-soft" data-act="status" data-id="' + esc(b.id) + '" data-status="seated">وصل</button>' : '') +
@@ -894,6 +954,20 @@
   }
 
   /* ---------- events ---------- */
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute || !el.getAttribute('data-menu')) return;
+    var id = el.getAttribute('data-menu');
+    var m = state.menu.filter(function (x) { return x.id === id; })[0];
+    if (!m) return;
+    var qty = num(el.value);
+    var list = (state.form.items || []).filter(function (i) { return i.id !== id; });
+    if (qty > 0) list.push({ id: m.id, name: m.name, price: m.price == null ? null : Number(m.price), qty: qty });
+    state.form.items = list;
+    var t = document.getElementById('mp-total');
+    if (t) t.innerHTML = itemsTotalHtml(list);
+  });
+
   document.addEventListener('click', function (e) {
     var el = e.target.closest('[data-act]');
     if (!el) return;
