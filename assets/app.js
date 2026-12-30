@@ -724,17 +724,18 @@
             '</span>' +
           '</div>';
         }).join('');
-        return '<div class="hm-row">' +
-          '<div class="hm-row-main">' +
+        return '<div class="hm-item hm-menu-item">' +
+          '<div class="hm-item-head">' +
             '<span class="hm-item-name">' + esc(g.base) + '</span>' +
             (g.list.length > 1 ? '<span class="hm-chip">' + g.list.length + ' مقاسات</span>' : '') +
           '</div>' +
-          (desc ? '<div class="hm-row-main"><span class="hm-muted hm-small">' + esc(desc) + '</span></div>' : '') +
+          (desc ? '<p class="hm-muted hm-small">' + esc(desc) + '</p>' : '') +
           '<div class="hm-sizes">' + sizes + '</div>' +
         '</div>';
       }).join('');
       return '<div class="hm-card" style="margin-top:12px"><div class="hm-card-title">' + esc(sec) +
-        ' <span class="hm-sec-count">' + groups[sec].length + ' صنف</span></div>' + rows + '</div>';
+        ' <span class="hm-sec-count">' + menuGroups(groups[sec]).length + ' صنف</span></div>' +
+        '<div class="hm-grid hm-menu-grid">' + rows + '</div></div>';
     }).join('');
 
     var f = state.menuForm;
