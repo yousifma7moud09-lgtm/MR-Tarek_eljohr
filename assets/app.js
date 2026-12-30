@@ -23,6 +23,9 @@
     staff: [],
     staffEdit: null,
     staffForm: { name: '', phone: '' },
+    menu: [],
+    menuEdit: null,
+    menuForm: { section: '', name: '', price: '', description: '' },
     date: todayISO(),
     tables: [],
     bookings: [],
@@ -86,12 +89,58 @@
     };
   }
 
+  /* ---------- timers ---------- */
+  function targetTs(b) {
+    if (!b || !b.date || !b.time) return null;
+    var t = new Date(b.date + 'T' + String(b.time).slice(0, 5) + ':00').getTime();
+    return isFinite(t) ? t : null;
+  }
+  function minsText(ms) {
+    var m = Math.floor(ms / 60000);
+    if (m < 60) return m + ' دقيقة';
+    var h = Math.floor(m / 60), r = m % 60;
+    return h + ' ساعة' + (r ? ' و ' + r + ' دقيقة' : '');
+  }
+  function timerState(b) {
+    var now = Date.now();
+    if (b.status === 'seated') {
+      var since = b.seated_at ? new Date(b.seated_at).getTime() : (b.updated_at ? new Date(b.updated_at).getTime() : null);
+      if (!since) return null;
+      return { cls: 'sit', text: 'قاعد من ' + minsText(Math.max(0, now - since)) };
+    }
+    if (b.status !== 'booked') return null;
+    var t = targetTs(b);
+    if (!t) return null;
+    var d = t - now;
+    if (d > 60000) return { cls: 'wait', text: 'باقي ' + minsText(d) };
+    if (d > -60000) return { cls: 'wait', text: 'الميعاد دلوقتي' };
+    return { cls: 'late', text: 'مضى على الميعاد ' + minsText(-d) };
+  }
+  function timerHtml(b) {
+    var s = timerState(b);
+    if (!s) return '';
+    return '<div class="hm-timer-big ' + s.cls + '" data-timer="1" data-id="' + esc(b.id) + '">' + esc(s.text) + '</div>';
+  }
+  function tickTimers() {
+    var els = document.querySelectorAll('[data-timer]');
+    for (var i = 0; i < els.length; i++) {
+      var id = els[i].getAttribute('data-id'), b = null;
+      for (var j = 0; j < state.bookings.length; j++) if (state.bookings[j].id === id) { b = state.bookings[j]; break; }
+      if (!b) continue;
+      var s = timerState(b);
+      if (!s) continue;
+      els[i].className = 'hm-timer-big ' + s.cls;
+      els[i].textContent = s.text;
+    }
+  }
+
   /* ---------- data ---------- */
   function loadAll() {
     return Promise.all([
       sb.from('hall_tables').select('id,name'),
       sb.from('reservations').select('*').eq('date', state.date).order('time', { ascending: true }),
-      sb.from('hall_staff').select('*').order('name', { ascending: true })
+      sb.from('hall_staff').select('*').order('name', { ascending: true }),
+      sb.from('menu_items').select('*').order('section', { ascending: true }).order('sort', { ascending: true })
     ]).then(function (res) {
       if (res[0].error) throw res[0].error;
       if (res[1].error) throw res[1].error;
@@ -99,6 +148,7 @@
       state.tables = (res[0].data || []).slice().sort(byName);
       state.bookings = res[1].data || [];
       state.staff = res[2].data || [];
+      state.menu = (res[3] && res[3].data) || [];
       state.error = '';
     }).catch(function (e) {
       state.error = 'مش قادر يجيب البيانات: ' + (e && e.message ? e.message : e);
@@ -234,7 +284,9 @@
 
   function setStatus(id, status) {
     state.busy = true; render();
-    sb.from('reservations').update({ status: status }).eq('id', id).then(function (r) {
+    var patch = { status: status };
+    if (status === 'seated') patch.seated_at = new Date().toISOString();
+    sb.from('reservations').update(patch).eq('id', id).then(function (r) {
       state.busy = false;
       if (r.error) { state.error = 'التحديث فشل: ' + r.error.message; render(); return; }
       state.flash = 'تم التحديث';
@@ -349,7 +401,10 @@
         '</div>' +
         '<div class="hm-top-actions">' +
           '<span class="hm-chip hm-chip-role">' + open.length + ' حجز</span>' +
-          '<button class="hm-btn-soft" data-act="screen" data-screen="' + (state.screen === 'staff' ? 'main' : 'staff') + '">' + (state.screen === 'staff' ? 'رجوع للحجز' : 'موظفين الحجز') + '</button>' +
+          (state.screen === 'main'
+            ? '<button class="hm-btn-soft" data-act="screen" data-screen="menu">المنيو</button>' +
+              '<button class="hm-btn-soft" data-act="screen" data-screen="staff">موظفين الحجز</button>'
+            : '<button class="hm-btn-soft" data-act="screen" data-screen="main">رجوع للحجز</button>') +
           '<button class="hm-icon-btn" data-act="theme" title="الوضع الليلي">' + (state.theme === 'dark' ? '☀️' : '🌙') + '</button>' +
           '<button class="hm-btn-ghost" data-act="logout">خروج</button>' +
         '</div>' +
@@ -374,7 +429,7 @@
       (state.error ? '<p class="hm-error">' + esc(state.error) + '</p>' : '') +
       (state.flash ? '<p class="hm-ok">' + esc(state.flash) + '</p>' : '') +
 
-      (state.screen === 'staff' ? viewStaff() : (viewTables() + viewList())) +
+      (state.screen === 'staff' ? viewStaff() : (state.screen === 'menu' ? viewMenu() : (viewTables() + viewList()))) +
       '</div>';
   }
 
@@ -425,6 +480,7 @@
               (b.deposit ? ' — عربون مدفوع' + (b.deposit_amount ? ' (' + esc(b.deposit_amount) + ' ج)' : '') : ' — بدون عربون') +
             '</p>' +
             (b.taken_by ? '<p class="hm-muted hm-small">👤 حجز: ' + esc(b.taken_by) + '</p>' : '') +
+            timerHtml(b) +
             (b.phone ? '<p class="hm-muted hm-small">📞 <a href="tel:' + esc(b.phone) + '">' + esc(b.phone) + '</a></p>' : '') +
             (b.note ? '<p class="hm-muted hm-small">📝 ' + esc(b.note) + '</p>' : '') +
             (s.extra > 0 ? '<p class="hm-muted hm-small">+ ' + s.extra + ' حجز كمان على نفس الترابيزة</p>' : '') +
@@ -457,6 +513,90 @@
         '<button class="hm-btn-soft hm-btn-inline" data-act="add-table">+ إضافة ترابيزة</button>' +
         '<button class="hm-btn-ghost" data-act="manage">' + (state.manage ? 'خلصت الإدارة' : 'إدارة الترابيزات') + '</button>' +
       '</div>';
+  }
+
+  function viewMenu() {
+    var groups = {};
+    state.menu.forEach(function (m) {
+      var k = m.section || 'من غير قسم';
+      (groups[k] = groups[k] || []).push(m);
+    });
+    var body = Object.keys(groups).map(function (sec) {
+      var rows = groups[sec].map(function (m) {
+        return '<div class="hm-row">' +
+          '<div class="hm-row-main">' +
+            '<span class="hm-item-name">' + esc(m.name) + '</span>' +
+            (m.price != null ? '<span class="hm-chip hm-chip-ok">' + esc(m.price) + ' ج</span>' : '<span class="hm-chip hm-chip-warn">السعر لسه</span>') +
+          '</div>' +
+          (m.description ? '<div class="hm-row-main"><span class="hm-muted hm-small">' + esc(m.description) + '</span></div>' : '') +
+          '<div class="hm-item-actions">' +
+            '<button class="hm-btn-soft" data-act="menu-edit" data-id="' + esc(m.id) + '">تعديل</button>' +
+            '<button class="hm-btn-ghost" data-act="menu-del" data-id="' + esc(m.id) + '">حذف</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+      return '<div class="hm-card" style="margin-top:12px"><div class="hm-card-title">' + esc(sec) + '</div>' + rows + '</div>';
+    }).join('');
+
+    var f = state.menuForm;
+    var missing = state.menu.filter(function (m) { return m.price == null; }).length;
+
+    return '<div class="hm-card">' +
+      '<div class="hm-card-title">منيو ع الفحم</div>' +
+      (missing ? '<p class="hm-muted hm-small">في ' + missing + ' صنف من غير سعر — اضغط «تعديل» جنب الصنف وتكتب السعر.</p>' : '') +
+      '<div class="hm-form">' +
+        '<input class="hm-input" id="m-section" placeholder="القسم (مشويات / مقبلات …)" value="' + esc(f.section) + '" />' +
+        '<input class="hm-input" id="m-name" placeholder="اسم الصنف" value="' + esc(f.name) + '" />' +
+        '<input class="hm-input" id="m-price" type="number" min="0" inputmode="decimal" placeholder="السعر (ج)" value="' + esc(f.price) + '" />' +
+        '<input class="hm-input" id="m-desc" placeholder="وصف قصير (اختياري)" value="' + esc(f.description) + '" />' +
+        '<button class="hm-btn-primary hm-btn-inline" data-act="menu-save"' + (state.busy ? ' disabled' : '') + '>' + (state.menuEdit ? 'حفظ التعديل' : 'إضافة صنف') + '</button>' +
+        (state.menuEdit ? '<button class="hm-btn-ghost" data-act="menu-cancel">إلغاء</button>' : '') +
+      '</div>' +
+      '</div>' +
+      (body || '<p class="hm-muted hm-small">المنيو فاضي — ضيف أول صنف من الفورم فوق.</p>');
+  }
+
+  function saveMenu() {
+    var f = state.menuForm;
+    if (!f.name || !f.name.trim()) { state.error = 'اكتب اسم الصنف'; render(); return; }
+    var payload = {
+      section: f.section.trim() || 'من غير قسم',
+      name: f.name.trim(),
+      price: f.price !== '' ? Number(f.price) : null,
+      description: f.description.trim() || null
+    };
+    state.busy = true; state.error = ''; render();
+    var req;
+    if (state.menuEdit) {
+      req = sb.from('menu_items').update(payload).eq('id', state.menuEdit);
+    } else {
+      payload.id = 'm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5);
+      req = sb.from('menu_items').insert(payload);
+    }
+    req.then(function (r) {
+      state.busy = false;
+      if (r.error) { state.error = 'الحفظ فشل: ' + r.error.message; render(); return; }
+      state.flash = state.menuEdit ? 'تم تعديل الصنف' : 'تم إضافة الصنف';
+      state.menuEdit = null;
+      state.menuForm = { section: '', name: '', price: '', description: '' };
+      return loadAll().then(render);
+    });
+  }
+
+  function editMenuItem(id) {
+    var m = state.menu.filter(function (x) { return x.id === id; })[0];
+    if (!m) return;
+    state.menuEdit = id;
+    state.menuForm = { section: m.section || '', name: m.name || '', price: m.price != null ? String(m.price) : '', description: m.description || '' };
+    state.screen = 'menu';
+    render();
+  }
+
+  function deleteMenuItem(id) {
+    var m = state.menu.filter(function (x) { return x.id === id; })[0];
+    if (!m) return;
+    if (!window.confirm('تحذف «' + m.name + '» من المنيو؟')) return;
+    sb.from('menu_items').delete().eq('id', id).then(function () { return loadAll().then(render); });
   }
 
   function viewStaff() {
@@ -558,6 +698,14 @@
     if (sName) sName.addEventListener('input', function () { state.staffForm.name = sName.value; });
     var sPhone = document.getElementById('s-phone');
     if (sPhone) sPhone.addEventListener('input', function () { state.staffForm.phone = sPhone.value; });
+    var mSec = document.getElementById('m-section');
+    if (mSec) mSec.addEventListener('input', function () { state.menuForm.section = mSec.value; });
+    var mName = document.getElementById('m-name');
+    if (mName) mName.addEventListener('input', function () { state.menuForm.name = mName.value; });
+    var mPrice = document.getElementById('m-price');
+    if (mPrice) mPrice.addEventListener('input', function () { state.menuForm.price = mPrice.value; });
+    var mDesc = document.getElementById('m-desc');
+    if (mDesc) mDesc.addEventListener('input', function () { state.menuForm.description = mDesc.value; });
 
     on('f-table', 'table_id');
     on('f-customer', 'customer');
@@ -645,6 +793,16 @@
       render();
     } else if (act === 'staff-save') {
       saveStaff();
+    } else if (act === 'menu-save') {
+      saveMenu();
+    } else if (act === 'menu-edit') {
+      editMenuItem(id);
+    } else if (act === 'menu-del') {
+      deleteMenuItem(id);
+    } else if (act === 'menu-cancel') {
+      state.menuEdit = null;
+      state.menuForm = { section: '', name: '', price: '', description: '' };
+      render();
     } else if (act === 'staff-edit') {
       editStaff(id);
     } else if (act === 'staff-toggle') {
@@ -700,6 +858,7 @@
   resetForm();
   state.form.date = state.date;
   start();
+  setInterval(tickTimers, 1000);
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
