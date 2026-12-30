@@ -180,7 +180,7 @@
     return Promise.all([
       sb.from('hall_tables').select('id,name'),
       sb.from('reservations').select('*').eq('date', state.date).order('time', { ascending: true }),
-      isManager() ? sb.from('menu_items').select('*').order('section', { ascending: true }).order('sort', { ascending: true }) : Promise.resolve({ data: [] })
+      isManager() ? sb.from('menu_items').select('*').order('sort', { ascending: true }) : Promise.resolve({ data: [] })
     ]).then(function (res) {
       if (res[0].error) throw res[0].error;
       if (res[1].error) throw res[1].error;

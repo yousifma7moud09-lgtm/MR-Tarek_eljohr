@@ -1,6 +1,6 @@
 // Service worker: network-first. Keeps the app shell for offline opening; never caches data.
-const CACHE = 'te-res-v5';
-const SHELL = ['./', './index.html', './assets/styles.css', './assets/extra.css', './assets/menu-seed.js', './assets/app.js',
+const CACHE = 'te-res-v6';
+const SHELL = ['./', './index.html', './assets/styles.css', './assets/extra.css?v=6', './assets/menu-seed.js?v=6', './assets/app.js?v=6',
   './assets/vendor/supabase.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
