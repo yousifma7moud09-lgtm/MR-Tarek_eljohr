@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>معاينة المنيو — ع الفحم</title>
+    <link rel="stylesheet" href="./assets/styles.css" />
+    <link rel="stylesheet" href="./assets/extra.css?v=15" />
+  </head>
+  <body>
+    <div id="app" class="hm-app"></div>
+    <script src="./assets/menu-seed.js?v=15"></script>
+    <script>
+      /* preview stub: fake supabase backend, manager session */
+      (function () {
+        var MENU = (window.TE_SEED_MENU || []).map(function (m, k) {
+          return { id: 'm-' + String(k + 1).padStart(3, '0'), section: m.section, name: m.name,
+                   description: m.description || null, price: m.price, sort: k + 1, active: true };
+        });
+        var TABLES = [];
+        for (var i = 1; i <= 30; i++) TABLES.push({ id: 't' + i, name: String(i) });
+        var STAFF = [
+          { id: 'u-ed1cc260b54a', name: 'yousif mahmoud', mobile: '01094234209', role: 'manager', active: true },
+          { id: 'u-bb332cde54d4', name: 'محمود', mobile: '0198212798', role: 'employee', active: true }
+        ];
+        function q(data) {
+          var o = {};
+          ['eq', 'order', 'limit', 'select', 'in', 'gte', 'lte'].forEach(function (k) {
+            o[k] = function () { return o; };
+          });
+          o.then = function (res, rej) { return Promise.resolve({ data: data, error: null }).then(res, rej); };
+          o.catch = function (f) { return Promise.resolve({ data: data, error: null }).catch(f); };
+          return o;
+        }
+        var client = {
+          from: function (t) {
+            if (t === 'menu_items') return q(MENU);
+            if (t === 'hall_tables') return q(TABLES);
+            if (t === 'reservations') return q([]);
+            return q([]);
+          },
+          rpc: function (fn) {
+            if (fn === 'staff_me') return q({ ok: true, id: 'u-ed1cc260b54a', name: 'yousif mahmoud', mobile: '01094234209', role: 'manager', token: 'preview' });
+            if (fn === 'staff_count') return q(2);
+            if (fn === 'staff_list') return q({ ok: true, staff: STAFF });
+            return q({ ok: true });
+          },
+          channel: function () {
+            var c = { on: function () { return c; }, subscribe: function () { return c; } };
+            return c;
+          }
+        };
+        window.supabase = { createClient: function () { return client; } };
+        try { localStorage.setItem('te-staff-token', 'preview'); } catch (e) {}
+      })();
+    </script>
+    <script src="./assets/app.js?v=15"></script>
+  </body>
+</html>
