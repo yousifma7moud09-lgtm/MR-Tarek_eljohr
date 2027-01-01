@@ -1,0 +1,64 @@
+/* Small additions on top of the original stylesheet (same design tokens). */
+.hm-app a { color: var(--primary); text-decoration: none; font-weight: 800; }
+.hm-item .hm-res p { margin: 2px 0; }
+.hm-grid { margin-top: 12px; }
+.hm-tabs { margin-top: 4px; }
+.hm-date-badge { font-weight: 900; font-size: 13px; background: var(--soft); border: 1px solid var(--border); border-radius: 10px; padding: 4px 10px; white-space: nowrap; }
+.hm-row .hm-row-main { gap: 8px; }
+#booking-card { scroll-margin-top: 12px; }
+.hm-searchbox { margin-top: 8px; margin-bottom: 8px; }
+
+/* date/time fields behave like the other inputs inside the booking form */
+.hm-form .hm-flabel { flex: 1 1 150px; margin: 0; }
+.hm-form .hm-flabel .hm-input { width: 100%; }
+.hm-form select.hm-input, .hm-form input.hm-input { min-width: 0; }
+
+/* menu picker inside the booking form */
+.hm-mp{margin-top:6px;border:1px solid rgba(0,0,0,.08);border-radius:14px;padding:10px;max-height:460px;overflow:auto}
+.hm-mp-head{font-weight:700;font-size:13px;margin-bottom:8px}
+.hm-mp-row{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.05)}
+.hm-mp-row:last-of-type{border-bottom:0}
+.hm-mp-name{flex:1;font-size:13px;line-height:1.35}
+.hm-mp-q{width:64px;flex:0 0 64px;text-align:center;padding:8px 6px}
+.hm-mp-total{margin-top:10px;padding-top:8px;border-top:1px dashed rgba(0,0,0,.15);font-weight:700;font-size:13px}
+.hm-mp{grid-column:1/-1;width:100%}
+.hm-mp-name{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+@media(max-width:640px){.hm-mp{max-height:none}}
+
+/* menu section tabs */
+.hm-sec-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+.hm-sec{border:1px solid rgba(0,0,0,.12);background:#fff;border-radius:999px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer;color:inherit;display:inline-flex;align-items:center;gap:6px}
+.hm-sec-on{background:#8b1a1a;border-color:#8b1a1a;color:#fff}
+.hm-sec-n{background:rgba(0,0,0,.08);border-radius:999px;padding:1px 7px;font-size:11px;min-width:18px;text-align:center}
+.hm-sec-on .hm-sec-n{background:rgba(255,255,255,.25)}
+.hm-sec-count{font-size:12px;font-weight:400;color:#888;margin-inline-start:6px}
+body.hm-dark .hm-sec{background:#1f1f1f;border-color:rgba(255,255,255,.15)}
+
+/* one item, many sizes */
+.hm-sizes{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.hm-size-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hm-size-tag{font-size:12px;background:rgba(0,0,0,.06);border-radius:8px;padding:3px 8px;min-width:64px;text-align:center}
+.hm-size-none{opacity:.6}
+.hm-mp-row{flex-wrap:wrap}
+.hm-mp-sizes{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.hm-mp-sz{display:flex;flex-direction:column;gap:2px;align-items:center;font-size:11px}
+.hm-mp-szlab{font-weight:700;font-size:11px;opacity:.75;white-space:nowrap}
+.hm-mp-price{font-size:10px;opacity:.6;white-space:nowrap}
+.hm-mp-q{width:64px;text-align:center;padding:8px 4px}
+
+/* menu items as cards, grouped by section (same look as the reservations grid) */
+.hm-menu-grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.hm-menu-item{text-align:start}
+.hm-menu-item .hm-item-name{font-size:14px;line-height:1.3}
+.hm-menu-item .hm-sizes{margin-top:8px}
+.hm-menu-item .hm-size-row{justify-content:space-between}
+.hm-menu-item .hm-item-actions{margin-top:0;gap:4px}
+.hm-menu-item .hm-item-actions button{padding:4px 8px;font-size:11px}
+.hm-mp-sz .hm-mp-q{height:34px;width:64px;flex:0 0 auto;padding:4px 6px}
+.hm-mp-sz{min-width:88px;justify-content:flex-start}
+.hm-mp-row{padding:8px 0}
+
+/* menu sections inside the booking form + section notes */
+.hm-mp-tabs{margin:4px 0 8px}
+.hm-mp-desc{display:block;font-size:11px;line-height:1.45;opacity:.65;margin-top:2px;font-weight:400}
+.hm-sec-note{margin:0 0 10px}
