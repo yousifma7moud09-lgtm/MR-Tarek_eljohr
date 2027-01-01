@@ -57,3 +57,8 @@ body.hm-dark .hm-sec{background:#1f1f1f;border-color:rgba(255,255,255,.15)}
 .hm-mp-sz .hm-mp-q{height:34px;width:64px;flex:0 0 auto;padding:4px 6px}
 .hm-mp-sz{min-width:88px;justify-content:flex-start}
 .hm-mp-row{padding:8px 0}
+
+/* menu sections inside the booking form + section notes */
+.hm-mp-tabs{margin:4px 0 8px}
+.hm-mp-desc{display:block;font-size:11px;line-height:1.45;opacity:.65;margin-top:2px;font-weight:400}
+.hm-sec-note{margin:0 0 10px}

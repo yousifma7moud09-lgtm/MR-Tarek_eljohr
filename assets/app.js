@@ -47,6 +47,7 @@
     menu: [],
     menuEdit: null,
     menuSec: '',
+    mpSec: '',
     menuForm: { section: '', name: '', price: '', description: '' },
     date: todayISO(),
     tables: [],
@@ -97,6 +98,29 @@
       if (mm) { name = mm[1].trim(); size = mm[2].trim(); }
     }
     return { base: name, size: size };
+  }
+
+  var SECTIONS = ['برجر لحمة', 'سماش برجر', 'برجر فراخ', 'ساندوتشات كبيرة', 'وجبات ميكس', 'وجبات برجر', 'مقبلات', 'هوت دوج', 'وجبات دايت', 'ريزو', 'مكرونة', 'وجبات أطفال', 'مشروبات'];
+  var SECTION_NOTES = {
+    'وجبات ميكس': 'جميع الوجبات تقدم مع بطاطس وكولو سلو - الأرز البسمتي أو المكسيكي أو مكرونة ريد صوص أو وايت صوص',
+    'وجبات برجر': 'جميع الوجبات تقدم مع بطاطس وكولو سلو - الأرز البسمتي أو المكسيكي أو مكرونة ريد صوص أو وايت صوص'
+  };
+
+  function sectionOrder(names) {
+    function idx(n) { var i = SECTIONS.indexOf(n); return i < 0 ? 900 : i; }
+    return (names || []).slice().sort(function (a, b) {
+      var d = idx(a) - idx(b);
+      if (d) return d;
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+  }
+
+  function sectionOptions(sel) {
+    var list = SECTIONS.slice();
+    if (sel && list.indexOf(sel) < 0) list.push(sel);
+    return list.map(function (x) {
+      return '<option value="' + esc(x) + '"' + (x === sel ? ' selected' : '') + '>' + esc(x) + '</option>';
+    }).join('');
   }
 
   function menuGroups(list) {
@@ -591,7 +615,22 @@
     var items = f.items || [];
     var menuHtml = '';
     if (state.menu.length) {
-      var mpRows = menuGroups(state.menu).map(function (g) {
+      var secMap = {};
+      state.menu.forEach(function (m) {
+        var sk = m.section || 'من غير قسم';
+        if (!secMap[sk]) secMap[sk] = [];
+        secMap[sk].push(m);
+      });
+      var secNames = sectionOrder(Object.keys(secMap));
+      if (secNames.indexOf(state.mpSec) < 0) state.mpSec = secNames[0] || 'all';
+      var mpTabs = '<div class="hm-sec-tabs hm-mp-tabs">' +
+        secNames.map(function (sk) {
+          return '<button type="button" class="hm-sec' + (state.mpSec === sk ? ' hm-sec-on' : '') +
+            '" data-act="mp-sec" data-sec="' + esc(sk) + '">' + esc(sk) +
+            ' <span class="hm-sec-n">' + menuGroups(secMap[sk]).length + '</span></button>';
+        }).join('') + '</div>';
+      var mpRows = menuGroups(secMap[state.mpSec] || []).map(function (g) {
+        var gdesc = (g.list[0] && g.list[0].m && g.list[0].m.description) || '';
         var boxes = g.list.map(function (x) {
           var cur = 0;
           items.forEach(function (i) { if (i.id === x.m.id) cur = i.qty; });
@@ -602,12 +641,14 @@
             '</label>';
         }).join('');
         return '<div class="hm-mp-row">' +
-          '<span class="hm-mp-name">' + esc(g.base) + '</span>' +
+          '<span class="hm-mp-name">' + esc(g.base) +
+            (gdesc ? '<span class="hm-mp-desc">' + esc(gdesc) + '</span>' : '') + '</span>' +
           '<div class="hm-mp-sizes">' + boxes + '</div>' +
           '</div>';
       }).join('');
       menuHtml = '<div class="hm-mp">' +
-        '<div class="hm-mp-head">أصناف من المنيو <span class="hm-muted hm-small">(اكتب الكمية)</span></div>' +
+        '<div class="hm-mp-head">أصناف من المنيو <span class="hm-muted hm-small">(اختار القسم واكتب الكمية)</span></div>' +
+        mpTabs +
         mpRows +
         '<div class="hm-mp-total" id="mp-total">' + itemsTotalHtml(items) + '</div>' +
         '</div>';
@@ -699,17 +740,18 @@
       if (!groups[k]) { groups[k] = []; order.push(k); }
       groups[k].push(m);
     });
-    if (state.menuSec && !groups[state.menuSec]) state.menuSec = '';
+    order = sectionOrder(order);
+    if (state.menuSec !== 'all' && !groups[state.menuSec]) state.menuSec = order[0] || 'all';
     var grouped = {}, totalItems = 0;
     order.forEach(function (sec) { grouped[sec] = menuGroups(groups[sec]); totalItems += grouped[sec].length; });
     var tabs = '<div class="hm-sec-tabs">' +
-      '<button class="hm-sec' + (state.menuSec === '' ? ' hm-sec-on' : '') + '" data-act="menu-sec" data-sec="">الكل <span class="hm-sec-n">' + totalItems + '</span></button>' +
+      '<button class="hm-sec' + (state.menuSec === 'all' ? ' hm-sec-on' : '') + '" data-act="menu-sec" data-sec="all">الكل <span class="hm-sec-n">' + totalItems + '</span></button>' +
       order.map(function (sec) {
         return '<button class="hm-sec' + (state.menuSec === sec ? ' hm-sec-on' : '') + '" data-act="menu-sec" data-sec="' + esc(sec) + '">' +
           esc(sec) + ' <span class="hm-sec-n">' + grouped[sec].length + '</span></button>';
       }).join('') +
       '</div>';
-    var shown = state.menuSec ? [state.menuSec] : order;
+    var shown = state.menuSec === 'all' ? order : [state.menuSec];
     var body = shown.map(function (sec) {
       var rows = grouped[sec].map(function (g) {
         var desc = (g.list[0].m.description || '');
@@ -734,6 +776,7 @@
       }).join('');
       return '<div class="hm-card" style="margin-top:12px"><div class="hm-card-title">' + esc(sec) +
         ' <span class="hm-sec-count">' + grouped[sec].length + ' صنف</span></div>' +
+        (SECTION_NOTES[sec] ? '<p class="hm-muted hm-small hm-sec-note">' + esc(SECTION_NOTES[sec]) + '</p>' : '') +
         '<div class="hm-grid hm-menu-grid">' + rows + '</div></div>';
     }).join('');
 
@@ -745,7 +788,7 @@
       tabs +
       (missing ? '<p class="hm-muted hm-small">في ' + missing + ' صنف من غير سعر — اضغط «تعديل» جنب الصنف وتكتب السعر.</p>' : '') +
       '<div class="hm-form">' +
-        '<input class="hm-input" id="m-section" placeholder="القسم (مشويات / مقبلات …)" value="' + esc(f.section) + '" />' +
+        '<select class="hm-input" id="m-section">' + sectionOptions(f.section || (state.menuSec !== 'all' ? state.menuSec : SECTIONS[0])) + '</select>' +
         '<input class="hm-input" id="m-name" placeholder="اسم الصنف" value="' + esc(f.name) + '" />' +
         '<input class="hm-input" id="m-price" type="number" min="0" inputmode="decimal" placeholder="السعر (ج)" value="' + esc(f.price) + '" />' +
         '<input class="hm-input" id="m-desc" placeholder="وصف قصير (اختياري)" value="' + esc(f.description) + '" />' +
@@ -758,6 +801,8 @@
 
   function saveMenu() {
     var f = state.menuForm;
+    var selEl = document.getElementById('m-section');
+    if (selEl && selEl.value) f.section = selEl.value;
     if (!f.name || !f.name.trim()) { state.error = 'اكتب اسم الصنف'; render(); return; }
     var payload = {
       section: f.section.trim() || 'من غير قسم',
@@ -1048,10 +1093,15 @@
     } else if (act === 'staff-save') {
       saveStaff();
     } else if (act === 'menu-sec') {
-      state.menuSec = el.getAttribute('data-sec') || '';
+      state.menuSec = el.getAttribute('data-sec') || 'all';
       render();
       var tb = document.querySelector('.hm-sec-tabs');
       if (tb) tb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else if (act === 'mp-sec') {
+      state.mpSec = el.getAttribute('data-sec') || '';
+      render();
+      var mp = document.querySelector('.hm-mp');
+      if (mp) mp.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } else if (act === 'menu-save') {
       saveMenu();
     } else if (act === 'menu-edit') {
